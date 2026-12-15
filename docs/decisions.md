@@ -576,3 +576,27 @@ Categories: UX, UI, Product, Architecture, Infra, Tech.
 - Decided by: vttranlina, [issue #1757](https://github.com/linagora/twake-calendar-side-service/issues/1757) (the `internet` EMAIL type); the extension to the other legacy values of EMAIL, TEL and ADR by agent (PR for #1757), to be confirmed by chibenwa
 - Why: jscontact-tools validates every card against vCard 4.0 and refused the whole contact (`W09`) for `EMAIL;TYPE=internet`, written by many vCard 3.0 clients, so its common contact event was never published. These values carry nothing JSContact keeps (`internet` is the default kind of an address), and the other legacy values of the same properties failed the same way.
 - Scope: `twake/extension` `VCardToJSContact`, `VCardLegacyTypes`.
+
+## 2026-12-15, [API] Generate team address book IDs in storage
+
+- Decision: like team-calendar WebAdmin, reject caller-supplied IDs on creation. The repository allocates the ID; DAV and the `201 Created` response use the returned ID.
+- Decided by: maintainer review of issue #1746, superseding its optional creation `id`.
+- Why: team address books have no provisioning caller that needs a predetermined ID, unlike calendars provisioned by TwakeSpace. Names are not unique.
+- Scope: new team address books only; existing IDs and DAV paths do not change.
+- Storage boundary: memory generates UUIDs like team-calendar; only MongoDB generates ObjectIds. `storage-api` has no BSON dependency, and ObjectId format assertions belong to the MongoDB adapter tests, not the shared repository contract. Decided by: user during review.
+- Review refinement: like team-calendar, the HTTP route wraps the supplied ID without BSON normalization or a direct `bson` dependency. MongoDB conversion stays in the repository; service DAV operations use the retrieved book's canonical ID. Keep uppercase-ID route coverage. Decided by: user during review.
+
+## Team address book memory tests reuse the repository contract
+
+- Decision: keep `MemoryTeamAddressBookRepositoryTest` as a contract adapter only; the shared `TeamAddressBookRepositoryContract` carries the assertions, including model validation and DAV URL mapping.
+- Decided by: user during review.
+- Why: Memory serves development, not production; it does not need a separate set of implementation-specific tests.
+- Review refinement: parameterize invalid display names, cover rejected creates without writes, unchanged/duplicate renames and missing-ID deletion without collateral removal. Separate laziness from repeat-subscription assertions. Deleting an already deleted book proves idempotence, not that a reused publisher executes again, so the lazy-delete test does not claim the latter. Keep BSON and malformed ObjectId checks in the MongoDB adapter.
+- Scope: test organization and coverage only; repository behavior is unchanged.
+
+## Team address book invitees use Sabre's CardDAV sharing body
+
+- Decision: the team `invitee` route accepts `dav:share-resource` containing `dav:sharee`, using the same DTO that the client sends to Sabre. See [the Sabre handler](https://github.com/linagora/esn-sabre/blob/ea8c41375467bd86897ec6da401fc44904130c91/lib/CardDAV/Sharing/Plugin.php#L111-L117).
+- Why: follow team-calendar sharing, where WebAdmin validates the DAV sharing request rather than defining its own payload.
+- Decided by: user during review. The user address book route and the shared WebAdmin `public_right` contract stay unchanged.
+- Test coverage: omit the standalone `AddressBookSharingUpdateTest`; `TeamAddressBookRoutesTest` already exercises the valid Sabre sharing body through DAV and rejects the flat `dav:sharee` payload. Decided by: user during review, conditional on redundant coverage.
